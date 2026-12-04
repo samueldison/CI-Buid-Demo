@@ -17,14 +17,14 @@ LABEL org.opencontainers.image.title="DevSecOps-api" \
       org.opencontainers.image.version="${APP_VERSION}"
 
 WORKDIR /app
-RUN addgroup -S spring && adduser -S spring -G spring
+RUN addgroup -S -g 10001 spring && adduser -S -u 10001 -G spring spring
 
 COPY --chown=spring:spring --from=builder /build/dependencies/ ./
 COPY --chown=spring:spring --from=builder /build/spring-boot-loader/ ./
 COPY --chown=spring:spring --from=builder /build/snapshot-dependencies/ ./
 COPY --chown=spring:spring --from=builder /build/application/ ./
 
-USER spring:spring
+USER 10001:10001
 EXPOSE 8084
 ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]
 

@@ -1,0 +1,86 @@
+# syntax=docker/dockerfile:1
+
+# ==========================================================
+# STAGE 1: BUILD
+# ==========================================================
+FROM maven:3.9.9-eclipse-temurin-17 AS build
+
+WORKDIR /workspace
+
+# Copy Maven descriptor first for dependency-layer caching
+COPY pom.xml .
+
+# Pre-fetch dependencies
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B dependency:go-offline
+
+# Copy application source
+COPY src ./src
+
+# Run tests and package the executable JAR
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B verify
+
+
+# ==========================================================
+# STAGE 2: EXTRACT SPRING BOOT LAYERS
+# ==========================================================
+FROM bellsoft/liberica-openjdk-alpine:17.0.21.1-5 AS extractor
+
+WORKDIR /extract
+
+COPY --from=build \
+    /workspace/target/rhino-horn-*.jar \
+    application.jar
+
+# Extract the four Spring Boot layers
+RUN java -Djarmode=layertools \
+    -jar application.jar extract
+
+
+# ==========================================================
+# STAGE 3: PRODUCTION RUNTIME
+# ==========================================================
+FROM bellsoft/liberica-openjdk-alpine:17.0.21.1-5 AS runtime
+
+LABEL org.opencontainers.image.title="rhino-horn" \
+      org.opencontainers.image.description="Spring Boot production application"
+
+WORKDIR /app
+
+# Create dedicated non-root user and group
+RUN addgroup -S -g 10001 appgroup && \
+    adduser -S -u 10001 -G appgroup appuser
+
+# Copy immutable dependencies first
+COPY --from=extractor --chown=appuser:appgroup \
+    /extract/dependencies/ ./
+
+# Copy Spring Boot loader
+COPY --from=extractor --chown=appuser:appgroup \
+    /extract/spring-boot-loader/ ./
+
+# Copy snapshot dependencies
+COPY --from=extractor --chown=appuser:appgroup \
+    /extract/snapshot-dependencies/ ./
+
+# Copy frequently changing application code last
+COPY --from=extractor --chown=appuser:appgroup \
+    /extract/application/ ./
+
+# Application configuration
+ENV SERVER_PORT=8084 \
+    HOME=/app \
+    JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75.0 \
+    -XX:InitialRAMPercentage=25.0 \
+    -XX:+ExitOnOutOfMemoryError"
+
+EXPOSE 8084
+
+# Drop root privileges
+USER 10001:10001
+
+# Launch Spring Boot directly as PID 1
+ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]
+
+# docker build -f Dockerfile.dev -t rhino-horn:dev

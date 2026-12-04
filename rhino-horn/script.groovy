@@ -116,6 +116,23 @@ def checkDockerfile() {
     echo "Dockerfile is valid and does not contain 'FROM scratch'."
 }
 
+def dockerfileUserCheck() {
+    echo "====++++Checking Dockerfile non-root USER++++===="
+    sh 'chmod +x rhino-horn/dockerfile-check.sh && ./rhino-horn/dockerfile-check.sh'
+}
+
+def hadolintCheck() {
+    echo "====++++Running Hadolint on Dockerfiles++++===="
+    sh '''
+        for dockerfile in rhino-horn/Dockerfile rhino-horn/Dockerfile.dev; do
+            if [ -f "$dockerfile" ]; then
+                echo "Linting $dockerfile"
+                hadolint --failure-threshold warning "$dockerfile"
+            fi
+        done
+    '''
+}
+
 def buildDockerImage() {
     echo "====++++Building Docker Image++++===="
 

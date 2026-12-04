@@ -4,8 +4,8 @@ kind: ResourceGraphDefinition
 metadata:
   name: web-application
   annotations:
-    description: "Web application platform abstraction"
-    kro.run/allow-breaking-changes: "true" # NOTE! Solely for development purpose. Avoid breaking changes in production.
+    description: "Web Application Platform Abstraction"
+    kro.run/allow-breaking-changes: "true" # NOTE! Solely for development purpose. Avoid breaking changes in production, switch to "false".
 spec:
   schema:
     apiVersion: v1alpha1

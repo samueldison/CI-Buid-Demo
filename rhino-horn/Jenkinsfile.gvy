@@ -60,10 +60,23 @@ pipeline {
             }
         }
 
-        stage('Secrets Scan (Gitleaks)') {
+        stage('Security & Lint Checks') {
             steps {
                 script {
-                    gv.secretsScan(params.FAIL_ON_LEAKS)
+                    parallel(
+                        'Gitleaks Secrets Scan': {
+                            gv.secretsScan(params.FAIL_ON_LEAKS)
+                        },
+                        'Dockerfile Sanity': {
+                            gv.checkDockerfile()
+                        },
+                        'Non-Root USER Check': {
+                            gv.dockerfileUserCheck()
+                        },
+                        'Hadolint': {
+                            gv.hadolintCheck()
+                        }
+                    )
                 }
             }
         }
@@ -88,14 +101,6 @@ pipeline {
             steps {
                 script {
                     gv.sonarcloudAnalysis()
-                }
-            }
-        }
-
-        stage('Check Dockerfile') {
-            steps {
-                script {
-                    gv.checkDockerfile()
                 }
             }
         }
