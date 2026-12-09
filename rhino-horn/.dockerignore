@@ -7,7 +7,7 @@
 .DS_Store
 
 target/*
-!target/rhino-horn-0.0.1-SNAPSHOT.jar
+!target/*.jar
 
 *.log
 *.tmp

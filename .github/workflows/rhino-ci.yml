@@ -7,37 +7,39 @@ on:
 
 permissions:
   contents: read
-  security-events: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   gitleaks_scan:
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
       - name: Run Gitleaks Scan
+        id: gitleaks
         uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          detect: true
-          source: ./rhino-horn
-          report-path: rhino-horn/gitleaks-report.html
-          exit-code: 1
+          path: ./rhino-horn
 
       - name: Upload Gitleaks Report
-        if: always()
+        if: always() && steps.gitleaks.outputs.sarif != ''
         uses: actions/upload-artifact@v7
         with:
           name: gitleaks-report
-          path: rhino-horn/gitleaks-report.html
+          path: ${{ steps.gitleaks.outputs.sarif }}
+          if-no-files-found: ignore
 
   dockerfile_security_check:
     needs: gitleaks_scan
     name: Dockerfile Security Check
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -49,7 +51,6 @@ jobs:
 
   maven_build:
     needs: dockerfile_security_check
-    if: ${{ github.ref == 'refs/heads/main' }}
     strategy:
       fail-fast: true
       max-parallel: 2
@@ -68,19 +69,23 @@ jobs:
           java-version: ${{ matrix.java }}
           cache: maven
 
-      - name: Build with Maven
-        run: mvn -B package --file rhino-horn/pom.xml
+      - name: Build and verify with Maven
+        run: mvn -B verify --file rhino-horn/pom.xml
 
       - name: Upload a Build Artifact
         uses: actions/upload-artifact@v7
         with:
           name: rhino-horn-${{ matrix.os }}-java-${{ matrix.java }}
-          path: rhino-horn/target/*.jar
+          path: |
+            rhino-horn/target/*.jar
+            rhino-horn/target/classes
+            rhino-horn/target/test-classes
+            rhino-horn/target/site/jacoco/jacoco.xml
           if-no-files-found: error
 
   sonar_cloud_scan:
     needs: maven_build
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
         with:
@@ -91,7 +96,6 @@ jobs:
         with:
           path: ~/.sonar/cache
           key: ${{ runner.os }}-sonar
-          restore-keys: ${{ runner.os }}-sonar
 
       - name: Download build artifact
         uses: actions/download-artifact@v8
@@ -106,27 +110,27 @@ jobs:
         uses: SonarSource/sonarqube-scan-action@d209202bc7d53ff1cc128f7f907dac145c9d6ae9
         with:
           args: >
+            -Dsonar.projectBaseDir=rhino-horn
             -Dsonar.organization=${{ secrets.SONAR_ORG }}
             -Dsonar.projectKey=${{ secrets.SONAR_PROJECT_KEY }}
             -Dsonar.host.url=${{ secrets.SONAR_HOST_URL }}
             -Dsonar.token=${{ secrets.SONAR_TOKEN }}
+            -Dsonar.sources=src/main/java
+            -Dsonar.tests=src/test/java
+            -Dsonar.java.binaries=target/classes
+            -Dsonar.java.test.binaries=target/test-classes
+            -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
             -Dsonar.verbose=false
 
   docker_build_scan_and_push:
     needs: sonar_cloud_scan
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
 
       - name: Set short SHA
         id: vars
         run: echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-
-      - name: Login to Docker Hub
-        uses: docker/login-action@v4
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -152,7 +156,7 @@ jobs:
       - name: Fetch Trivy HTML template
         run: |
           curl -fsSL -o html.tpl \
-            https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/html.tpl  
+            https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/html.tpl
 
       - name: Trivy scan
         uses: aquasecurity/trivy-action@v0.36.0
@@ -172,13 +176,20 @@ jobs:
           name: trivy-report
           path: trivy-report-${{ steps.vars.outputs.SHORT_SHA }}.html
 
+      - name: Login to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
       - name: Push scanned image
         run: |
           docker push colanta06/rhino-horn:${{ steps.vars.outputs.SHORT_SHA }}
 
   upload_trivy_report_to_s3:
     needs: docker_build_scan_and_push
-    runs-on: ubuntu-26.04
+    if: ${{ !cancelled() && (needs.docker_build_scan_and_push.result == 'success' || needs.docker_build_scan_and_push.result == 'failure') }}
+    runs-on: ubuntu-latest
     steps:
       - name: Download Trivy report artifact
         uses: actions/download-artifact@v8
@@ -194,5 +205,6 @@ jobs:
 
       - name: Upload Trivy report to S3
         run: |
-          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
-          aws s3 cp trivy-report-${SHORT_SHA}.html s3://${{ vars.BUCKET_NAME }}/reports/${{ github.sha }}-trivy-report-${SHORT_SHA}.html
+          SHORT_SHA="${GITHUB_SHA::7}"
+          aws s3 cp "trivy-report-${SHORT_SHA}.html" "s3://${{ vars.BUCKET_NAME }}/reports/${{ github.sha }}-trivy-report-${SHORT_SHA}.html"
+
