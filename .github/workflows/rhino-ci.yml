@@ -21,20 +21,11 @@ jobs:
           fetch-depth: 0
 
       - name: Run Gitleaks Scan
-        id: gitleaks
         uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          path: ./rhino-horn
-
-      - name: Upload Gitleaks Report
-        if: always() && steps.gitleaks.outputs.sarif != ''
-        uses: actions/upload-artifact@v7
-        with:
-          name: gitleaks-report
-          path: ${{ steps.gitleaks.outputs.sarif }}
-          if-no-files-found: ignore
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: true
+          GITLEAKS_ENABLE_SUMMARY: true
 
   dockerfile_security_check:
     needs: gitleaks_scan
