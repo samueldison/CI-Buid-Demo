@@ -13,8 +13,8 @@ spec:
   containerPort: 8084
   port: 8084
 
-  team: dev-team
-  costCenter: cc-local
+  team: developers
+  costCenter: dev-cost-center
   environment: dev
 
   health:
