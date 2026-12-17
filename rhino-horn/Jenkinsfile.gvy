@@ -43,8 +43,6 @@ pipeline {
     IMAGE_TAG          = "v${params.PROJECT_VERSION}.${PATCH_VERSION}"
     IMAGE_NAME         = "${DOCKER_NAMESPACE}/${JOB_NAME.replaceAll('/', '-').toLowerCase()}:${IMAGE_TAG.toLowerCase()}"
     CONTAINER_NAME     = "rhino-horn-${params.ENVIRONMENT}"
-    SONAR_PROJECT_NAME = 'safari_rhino-horn'
-    SONAR_PROJECT_KEY  = 'safari_rhino-horn'
     TRIVY_CACHE_DIR    = '/tmp/trivy'
     TRIVY_SCAN_STATUS  = '-1'
     S3_BUCKET_NAME    = "scan-reports-8mjmlco7hkfgbqbk" 
@@ -89,18 +87,18 @@ pipeline {
             }
         }
 
-        stage('Deploy To Nexus') {
-            steps {
-                script {
-                    gv.deployToNexus()
-                }
-            }
-        }
-
         stage('SonarCloud Analysis') {
             steps {
                 script {
                     gv.sonarcloudAnalysis()
+                }
+            }
+        }
+
+        stage('Deploy To Nexus') {
+            steps {
+                script {
+                    gv.deployToNexus()
                 }
             }
         }

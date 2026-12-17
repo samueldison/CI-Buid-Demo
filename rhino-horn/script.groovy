@@ -45,64 +45,6 @@ def secretsScan(boolean failOnLeaks) {
     }
 }
 
-def buildMavenProject() {
-    echo "====++++Building Maven Project++++===="
-    dir('rhino-horn') {
-       sh 'mvn -B clean package -DskipTests'
-       sh 'ls -g target/'
-    }
-}
-
-def deployToNexus() {
-    echo "==== Deploying to Nexus ===="
-
-    dir('rhino-horn') {
-
-        withCredentials([
-            usernamePassword(
-                credentialsId: 'nexus-credentials',
-                usernameVariable: 'MAVEN_USERNAME',
-                passwordVariable: 'MAVEN_PASSWORD'
-            )
-        ]) {
-
-            withMaven(
-                maven: 'maven-3.9.9',
-                mavenSettingsConfig: 'maven-settings',
-                traceability: true
-            ) {
-                sh 'mvn clean deploy -DskipTests'
-            }
-        }
-    }
-}
-
-
-def sonarcloudAnalysis() {
-    echo "==== SonarCloud Code Quality Analysis ===="
-
-    dir('rhino-horn') {
-        withSonarQubeEnv('SonarCloud') {
-
-            withMaven(
-                maven: 'maven-3.9.9',
-                mavenSettingsConfig: 'maven-settings'
-            ) {
-                try {
-                    sh '''
-                        mvn verify \
-                          org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
-                          -Dsonar.SONAR_PROJECT_NAME=safari_rhino-horn \
-                          -Dsonar.projectName=safari_rhino-horn
-                    '''
-                } catch (Exception e) {
-                    error("SonarQube analysis failed: ${e.getMessage()}")
-                }
-            }
-        }
-    }
-}
-
 def checkDockerfile() {
     echo "====++++Checking Dockerfile++++===="
     if (!fileExists(env.DOCKERFILE)) {
@@ -131,6 +73,62 @@ def hadolintCheck() {
             fi
         done
     '''
+}
+
+def buildMavenProject() {
+    echo "====++++Building Maven Project++++===="
+    dir('rhino-horn') {
+       sh 'mvn -B clean verify'
+       sh 'ls -g target/'
+    }
+}
+
+def sonarcloudAnalysis() {
+    echo "==== SonarCloud Code Quality Analysis ===="
+
+    dir('rhino-horn') {
+
+        withSonarQubeEnv('SonarCloud') {
+
+            withMaven(
+                maven: 'maven-3.9.9',
+                mavenSettingsConfig: 'maven-settings'
+            ) {
+
+                try {
+                    sh '''
+                        mvn org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
+                    '''
+                } catch (Exception e) {
+                    error("SonarQube analysis failed: ${e.getMessage()}")
+                }
+            }
+        }
+    }
+}
+
+def deployToNexus() {
+    echo "==== Deploying to Nexus ===="
+
+    dir('rhino-horn') {
+
+        withCredentials([
+            usernamePassword(
+                credentialsId: 'nexus-credentials',
+                usernameVariable: 'MAVEN_USERNAME',
+                passwordVariable: 'MAVEN_PASSWORD'
+            )
+        ]) {
+
+            withMaven(
+                maven: 'maven-3.9.9',
+                mavenSettingsConfig: 'maven-settings',
+                traceability: true
+            ) {
+                sh 'mvn org.apache.maven.plugins:maven-deploy-plugin:deploy'
+            }
+        }
+    }
 }
 
 def buildDockerImage() {
