@@ -145,3 +145,4 @@ The repo cloned from `GIT_URL` must contain a `rhino-horn/` directory with:
 - **Agent:** all binaries in section 5, Docker access, AWS credentials, git cache path.
 - **Source repo:** `rhino-horn/` Maven project + Dockerfile(s) + `dockerfile-check.sh` + `check.sh`.
 - **Sibling Jenkins job:** `helm-chart-update` accepting `IMAGE_NAME`, `IMAGE_TAG`, `ENVIRONMENT`.
+- **Update:** `<sonar.host.url>https://sonarcloud.io</sonar.host.url>`
