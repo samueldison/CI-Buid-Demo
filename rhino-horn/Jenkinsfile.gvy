@@ -53,6 +53,22 @@ pipeline {
         stage('init') {
             steps {
                 script {
+                    checkout([
+                        $class: 'GitSCM',
+                        branches: [[name: "*/${params.BRANCH_NAME}"]],
+                        doGenerateSubmoduleConfigurations: false,
+                        extensions: [
+                            [$class: 'PruneStaleBranch'],
+                            [$class: 'CleanBeforeCheckout'],
+                            [$class: 'CloneOption',
+                                depth: 1,
+                                noTags: false,
+                                reference: '/var/lib/jenkins/git-cache/CI-Buid-Demo.git',
+                                shallow: true
+                            ]
+                        ],
+                        userRemoteConfigs: [[url: env.GIT_URL, credentialsId: env.GIT_CREDS]]
+                    ])
                     gv = load 'rhino-horn/script.groovy'
                 }
             }
