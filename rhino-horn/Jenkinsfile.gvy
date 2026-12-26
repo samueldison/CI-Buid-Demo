@@ -45,7 +45,7 @@ pipeline {
     CONTAINER_NAME     = "rhino-horn-${params.ENVIRONMENT}"
     TRIVY_CACHE_DIR    = '/tmp/trivy'
     TRIVY_SCAN_STATUS  = '-1'
-    S3_BUCKET_NAME    = "scan-reports-8mjmlco7hkfgbqbk" 
+    S3_BUCKET_NAME     = "trivy-reports-2xnameya"
 }
 
 

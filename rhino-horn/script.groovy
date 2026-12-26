@@ -21,6 +21,7 @@ def checkoutCode() {
 def secretsScan(boolean failOnLeaks) {
     echo "====++++Running Gitleaks for Secrets Scanning++++===="
     sh "mkdir -p gitleaks-reports"
+    sh "command -v gitleaks >/dev/null || { echo 'ERROR: gitleaks is not installed on this agent'; exit 127; }"
 
     def result = sh(
         script: """
@@ -34,12 +35,15 @@ def secretsScan(boolean failOnLeaks) {
 
     archiveArtifacts artifacts: 'gitleaks-reports/**', fingerprint: true, allowEmptyArchive: true
 
-    if (result != 0) {
+    def exitCode = result.toString().toInteger()
+    if (exitCode == 1) {
         if (failOnLeaks) {
             error("Secrets detected by Gitleaks! Failing the build as FAIL_ON_LEAKS=true.")
         } else {
             unstable("Secrets detected by Gitleaks. Build marked unstable as FAIL_ON_LEAKS=false.")
         }
+    } else if (exitCode != 0) {
+        error("Gitleaks failed with exit code ${exitCode}. Scan did not complete.")
     } else {
         echo "No secrets detected by Gitleaks."
     }
@@ -158,7 +162,7 @@ def trivyScan() {
 
     echo "====++++ Downloading Trivy vulnerability database ++++===="
     retry(3) {
-        sh "trivy image --download-db-only"
+        sh "trivy image --download-db-only --cache-dir ${env.TRIVY_CACHE_DIR}"
     }
 
     sh """
